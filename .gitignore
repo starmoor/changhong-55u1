@@ -1,0 +1,20 @@
+# 本机设备配置（勿提交）
+.env
+
+# 厂商固件/二进制/取证留档（绝对不进开源仓库）
+probe/
+archive/
+usb/
+vendor/
+
+# 编译产物
+exploit/bin/
+launcher/dist/
+launcher/libs/
+launcher/assets/dirtycow
+launcher/assets/payload
+
+# 系统杂项
+.DS_Store
+*.pyc
+__pycache__/

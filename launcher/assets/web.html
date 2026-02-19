@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>简桌面管理台</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  background: #0e1520;
+  color: #dce6f2;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+  padding: 16px;
+  max-width: 680px;
+  margin: 0 auto;
+}
+h1 { font-size: 20px; margin: 0 0 12px; color: #fff; }
+.card {
+  background: #162233;
+  border: 1px solid #24364d;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.card h2 { font-size: 15px; margin: 0 0 10px; color: #8fa3b8; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+select {
+  background: #0e1520;
+  color: #dce6f2;
+  border: 1px solid #2d435e;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 14px;
+  flex: 1;
+  min-width: 140px;
+}
+button {
+  background: #2d6cdf;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+button:active { opacity: .8; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button.sec { background: #24364d; color: #dce6f2; }
+button.ok { background: #1f8f55; }
+button.sm { padding: 4px 9px; font-size: 12px; }
+button.del { background: #9b2c2c; }
+pre {
+  background: #0b111a;
+  border: 1px solid #1e2d40;
+  border-radius: 6px;
+  padding: 10px;
+  overflow: auto;
+  max-height: 220px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  margin: 8px 0 0;
+}
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  gap: 8px;
+  justify-content: center;
+  margin: 8px 0;
+}
+.dpad button { height: 44px; padding: 0; font-weight: 600; }
+.msg { margin-top: 8px; color: #3ddc84; font-size: 13px; min-height: 18px; }
+.msg.err { color: #ff6b6b; }
+.hint { color: #8fa3b8; font-size: 13px; }
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  background: #0e1520;
+  border: 1px solid #1e2d40;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+.tile span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+<h1>简桌面网页管理台</h1>
+
+<div class="card">
+  <h2>首页卡片整理（实时同步到电视）</h2>
+  <div id="tileList" class="hint">加载中…</div>
+  <div class="row" style="margin-top:8px">
+    <select id="addTileSel"><option value="">选择要添加的应用…</option></select>
+    <button class="ok" onclick="addTile()">添加到首页</button>
+  </div>
+  <div id="tileMsg" class="msg"></div>
+</div>
+
+<div class="card">
+  <h2>安装 APK（静默安装）</h2>
+  <div class="row">
+    <input id="apk" type="file" accept=".apk" style="flex:1;color:#8fa3b8">
+    <button id="apkBtn" class="ok" onclick="uploadApk()">上传安装</button>
+  </div>
+  <pre id="apkOut" style="display:none"></pre>
+</div>
+
+<div class="card">
+  <h2>快捷操作与开机直进</h2>
+  <div class="row" style="margin-bottom:10px">
+    <button class="ok" onclick="cleanMem()">一键清理后台</button>
+    <button class="sec" onclick="loadInfo()">刷新状态</button>
+  </div>
+  <div class="row">
+    <select id="bootSel"><option value="">加载中…</option></select>
+    <button onclick="saveBoot()">保存开机直进</button>
+  </div>
+  <div id="opMsg" class="msg"></div>
+</div>
+
+<div class="card">
+  <h2>简易遥控器</h2>
+  <div class="dpad">
+    <div></div><button class="sec" onclick="key(19)">上</button><div></div>
+    <button class="sec" onclick="key(21)">左</button><button onclick="key(23)">确定</button><button class="sec" onclick="key(22)">右</button>
+    <div></div><button class="sec" onclick="key(20)">下</button><div></div>
+  </div>
+  <div class="row" style="justify-content:center;margin-top:8px">
+    <button class="sec" onclick="key(4)">返回</button>
+    <button class="sec" onclick="key(3)">主页</button>
+    <button class="sec" onclick="key(82)">菜单</button>
+    <button class="sec" onclick="key(25)">音量-</button>
+    <button class="sec" onclick="key(24)">音量+</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>设备状态</h2>
+  <pre id="info">加载中…</pre>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const MAX_APK_BYTES = 64 * 1024 * 1024;
+let allApps = [];
+let curTiles = [];
+
+function setMsg(id, text, isErr) {
+  const el = $(id);
+  el.textContent = text;
+  el.className = isErr ? 'msg err' : 'msg';
+}
+
+async function req(url, opt) {
+  try {
+    const r = await fetch(url, opt || {});
+    return { ok: r.ok, status: r.status, text: await r.text() };
+  } catch (e) {
+    return { ok: false, status: 0, text: '网络错误：' + (e && e.message ? e.message : e) };
+  }
+}
+
+async function loadInfo() {
+  const r = await req('/info');
+  $('info').textContent = r.text;
+}
+
+async function loadApps() {
+  const r = await req('/apps');
+  const sel = $('bootSel');
+  if (!r.ok) {
+    sel.innerHTML = '';
+    const o = document.createElement('option');
+    o.value = '';
+    o.textContent = '加载失败 (' + r.status + ')';
+    sel.appendChild(o);
+    return;
+  }
+  // 注意：不要用 .trim()，否则 boot_app 为空（开机进简桌面）时会把首行空行裁掉，误吞第一个应用
+  const lines = r.text.replace(/\r/g, '').replace(/\n$/, '').split('\n');
+  const cur = lines.length ? lines.shift() : '';
+  allApps = [];
+  sel.innerHTML = '';
+  const addOpt = (v, t) => {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = t;
+    if (v === cur) o.selected = true;
+    sel.appendChild(o);
+  };
+  addOpt('', '开机进入简桌面');
+  lines.forEach(line => {
+    const idx = line.indexOf('\t');
+    if (idx > 0) {
+      const pkg = line.slice(0, idx);
+      const name = line.slice(idx + 1);
+      allApps.push({ pkg, name });
+      addOpt(pkg, name);
+    }
+  });
+  addOpt('__off__', '关闭开机直进（保持原桌面）');
+  renderAddSel();
+}
+
+async function loadTiles() {
+  const r = await req('/tiles');
+  if (!r.ok) {
+    $('tileList').textContent = '加载失败 (' + (r.status || '网络错误') + ')';
+    return;
+  }
+  const s = r.text.trim();
+  curTiles = s ? s.split(',').filter(Boolean) : [];
+  renderTiles();
+}
+
+function nameOf(pkg) {
+  const a = allApps.find(x => x.pkg === pkg);
+  return a ? a.name + ' (' + pkg + ')' : pkg;
+}
+
+function renderAddSel() {
+  const sel = $('addTileSel');
+  sel.innerHTML = '<option value="">选择要添加的应用…</option>';
+  allApps.filter(a => !curTiles.includes(a.pkg)).forEach(a => {
+    const o = document.createElement('option');
+    o.value = a.pkg;
+    o.textContent = a.name;
+    sel.appendChild(o);
+  });
+}
+
+function renderTiles() {
+  const box = $('tileList');
+  box.innerHTML = '';
+  if (!curTiles.length) {
+    const empty = document.createElement('div');
+    empty.className = 'hint';
+    empty.textContent = '暂无自定义卡片（原桌面固定在第一格）';
+    box.appendChild(empty);
+    renderAddSel();
+    return;
+  }
+  curTiles.forEach((p, idx) => {
+    const d = document.createElement('div');
+    d.className = 'tile';
+    const sp = document.createElement('span');
+    sp.textContent = nameOf(p);
+    d.appendChild(sp);
+    if (idx > 0) {
+      const b = document.createElement('button');
+      b.className = 'sec sm';
+      b.textContent = '↑';
+      b.onclick = () => moveTile(idx, -1);
+      d.appendChild(b);
+    }
+    if (idx < curTiles.length - 1) {
+      const b = document.createElement('button');
+      b.className = 'sec sm';
+      b.textContent = '↓';
+      b.onclick = () => moveTile(idx, 1);
+      d.appendChild(b);
+    }
+    const del = document.createElement('button');
+    del.className = 'del sm';
+    del.textContent = '移除';
+    del.onclick = () => rmTile(idx);
+    d.appendChild(del);
+    box.appendChild(d);
+  });
+  renderAddSel();
+}
+
+async function saveTiles(prev) {
+  const r = await req('/tiles', { method: 'POST', body: curTiles.join(',') });
+  if (r.ok) {
+    setMsg('tileMsg', '已同步到电视首页', false);
+  } else {
+    curTiles = prev;
+    setMsg('tileMsg', '保存失败 (' + (r.status || '网络错误') + ')', true);
+  }
+  renderTiles();
+}
+
+function moveTile(i, delta) {
+  const prev = curTiles.slice();
+  const t = curTiles[i];
+  curTiles[i] = curTiles[i + delta];
+  curTiles[i + delta] = t;
+  saveTiles(prev);
+}
+
+function rmTile(i) {
+  const prev = curTiles.slice();
+  curTiles.splice(i, 1);
+  saveTiles(prev);
+}
+
+function addTile() {
+  const p = $('addTileSel').value;
+  if (!p || curTiles.includes(p)) return;
+  const prev = curTiles.slice();
+  curTiles.push(p);
+  saveTiles(prev);
+}
+
+async function saveBoot() {
+  const v = $('bootSel').value;
+  const r = await req('/bootapp?pkg=' + encodeURIComponent(v), { method: 'POST' });
+  setMsg('opMsg', r.text.trim(), !r.ok);
+  if (r.ok) loadInfo();
+}
+
+async function cleanMem() {
+  setMsg('opMsg', '正在清理后台…', false);
+  const r = await req('/clean', { method: 'POST' });
+  setMsg('opMsg', r.text.trim(), !r.ok);
+}
+
+async function key(code) {
+  const r = await req('/key?code=' + code, { method: 'POST' });
+  if (!r.ok) setMsg('opMsg', '按键发送失败：' + r.text.trim(), true);
+}
+
+async function uploadApk() {
+  const f = $('apk').files[0];
+  if (!f) {
+    alert('请先选择 APK 文件');
+    return;
+  }
+  if (f.size > MAX_APK_BYTES) {
+    alert('APK 超过 64MB 上限');
+    return;
+  }
+  const btn = $('apkBtn');
+  const out = $('apkOut');
+  btn.disabled = true;
+  out.style.display = 'block';
+  out.textContent = '上传并静默安装中（约 10 秒）…';
+  try {
+    const r = await req('/install?name=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+    out.textContent = r.text;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+loadInfo();
+loadApps().finally(loadTiles);
+</script>
+</body>
+</html>

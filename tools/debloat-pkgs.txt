@@ -1,0 +1,28 @@
+# 长虹 55U1 (LM7T / YunOS 3.0.2) 默认瘦身包清单
+# 供 tools/tv-setup.sh（停用）与 tools/tv-restore.sh（恢复）共同读取
+# 空行和以 # 开头的行会被忽略
+
+# 开机广告与影视推荐
+com.yunos.advert.service
+com.yunos.tv.yingshi.boutique
+
+# 阿里系账号/商城/数据采集
+com.aliyun.ams.tyid
+com.yunos.datacenter
+com.ali.tv.pointsmall
+com.yunos.tvtaobao
+com.alira.info
+com.aliyun.ic
+
+# 长虹上报与展示
+com.changhong.tv.infoupload
+com.changhong.show
+
+# 系统与厂商升级
+com.yunos.osupdate
+com.changhong.dmt.upgrade
+
+# 预装教育/音乐/游戏组件
+com.yunos.tv.edu
+com.xiami.tv
+com.ali.tv.gamecenter
